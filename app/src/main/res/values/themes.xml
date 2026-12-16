@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.MiniPuzzle" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#FF1E3A5F</item>
+        <item name="android:windowBackground">#FFF4F1EA</item>
+    </style>
+</resources>
