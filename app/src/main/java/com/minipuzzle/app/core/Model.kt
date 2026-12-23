@@ -19,6 +19,8 @@ enum class GameType(
     val summary: String,
     val color: Color,
     val fromServer: Boolean = true,
+    /** Puzzles are generated (and checked) on the device instead of fetched from the server. */
+    val local: Boolean = false,
 ) {
     KLONDIKE("klondike", "클론다이크", "🃏", "7줄 솔리테어의 기본", Color(0xFF2E7D32)),
     SPIDER("spider", "스파이더", "🕷", "같은 무늬로 K→A 완성", Color(0xFF37474F)),
@@ -29,6 +31,12 @@ enum class GameType(
     SOKOBAN("sokoban", "창고 정리", "📦", "상자를 밀어 목표 지점으로", Color(0xFF8D6E63)),
     RIVER("river", "강 건너기", "⛵", "선교사·식인종 등 논리 퍼즐", Color(0xFF00838F), fromServer = false),
     BALANCE("balance", "천칭 저울", "⚖️", "저울로 가짜 금화를 찾아라", Color(0xFF5E35B1), fromServer = false),
+    PARKING("parking", "주차장 탈출", "🚗", "차를 앞뒤로 빼서 주차장 비우기", Color(0xFF455A64), fromServer = false, local = true),
+    TANGRAM("tangram", "칠교 맞추기", "🔷", "일곱 조각으로 모양 채우기", Color(0xFF00897B), fromServer = false, local = true),
+    ARROW("arrow", "화살표 탈출", "➡️", "화살표 방향으로 밀어 내보내기", Color(0xFFF4511E), fromServer = false, local = true),
+    ONELINE("oneline", "한붓그리기", "✍️", "모든 칸을 한 번에 이어 그리기", Color(0xFF7CB342), fromServer = false, local = true),
+    BLOCKS("blocks", "블록 줄 지우기", "🟨", "블록을 놓아 가로·세로 줄 터뜨리기", Color(0xFF5C6BC0), fromServer = false, local = true),
+    POLY("poly", "조각 채우기", "🧩", "블록 조각을 돌려 판 채우기", Color(0xFFD81B60), fromServer = false, local = true),
     ;
 
     /** Explains what each difficulty level means for this game. */
@@ -69,6 +77,7 @@ enum class GameType(
             Level.HARD -> "상자 4개 · 넓은 방"
         }
         RIVER, BALANCE -> ""
+        else -> LocalPuzzles.levelInfo(this, level)
     }
 }
 

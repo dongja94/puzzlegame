@@ -57,6 +57,13 @@ import com.minipuzzle.app.cards.TriPeaksScreen
 import com.minipuzzle.app.core.Api
 import com.minipuzzle.app.core.GameType
 import com.minipuzzle.app.core.Level
+import com.minipuzzle.app.core.LocalPuzzles
+import com.minipuzzle.app.arrow.ArrowScreen
+import com.minipuzzle.app.oneline.OneLineScreen
+import com.minipuzzle.app.blocks.BlocksScreen
+import com.minipuzzle.app.parking.ParkingScreen
+import com.minipuzzle.app.poly.PolyScreen
+import com.minipuzzle.app.tangram.TangramScreen
 import com.minipuzzle.app.core.Prefs
 import com.minipuzzle.app.balance.BalanceListScreen
 import com.minipuzzle.app.balance.BalancePlayScreen
@@ -197,7 +204,9 @@ private fun HomeScreen(onOpen: (GameType) -> Unit, onSettings: () -> Unit) {
             item(span = { GridItemSpan(2) }) { SectionTitle("솔리테어 카드 게임") }
             items(GameType.entries.filter { it.ordinal <= GameType.TRIPEAKS.ordinal }) { GameTile(it, onOpen) }
             item(span = { GridItemSpan(2) }) { SectionTitle("퍼즐") }
-            items(GameType.entries.filter { it.ordinal > GameType.TRIPEAKS.ordinal }) { GameTile(it, onOpen) }
+            items(GameType.entries.filter { it.ordinal > GameType.TRIPEAKS.ordinal && !it.local }) { GameTile(it, onOpen) }
+            item(span = { GridItemSpan(2) }) { SectionTitle("탈출 · 조각 퍼즐") }
+            items(GameType.entries.filter { it.local }) { GameTile(it, onOpen) }
         }
     }
 }
@@ -227,7 +236,8 @@ private fun GameTile(game: GameType, onOpen: (GameType) -> Unit) {
 
 @Composable
 private fun LevelScreen(game: GameType, prefs: Prefs, onBack: () -> Unit, onChoose: (Level) -> Unit) {
-    GameScaffold(title = game.title, subtitle = "난이도 선택 · 서버에서 새 문제를 받아와요", onBack = onBack) { pad ->
+    val sub = if (game.local) "난이도 선택 · 기기에서 새 문제를 만들어요" else "난이도 선택 · 서버에서 새 문제를 받아와요"
+    GameScaffold(title = game.title, subtitle = sub, onBack = onBack) { pad ->
         Column(
             Modifier.fillMaxSize().padding(pad).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -273,6 +283,7 @@ private fun rulesFor(game: GameType): String = when (game) {
     GameType.SUDOKU -> "각 가로줄, 세로줄, 3×3 칸에 1~9가 한 번씩만 들어가도록 채우세요."
     GameType.SOKOBAN -> "화면을 밀거나 방향 버튼으로 일꾼을 움직여 모든 상자를 목표(●) 위로 옮기세요. 상자는 밀 수만 있고 당길 수 없어요."
     GameType.RIVER, GameType.BALANCE -> ""
+    else -> LocalPuzzles.rules(game)
 }
 
 @Composable
@@ -289,13 +300,17 @@ private fun ServerPuzzleScreen(
 
     LaunchedEffect(reload) {
         result = null
-        result = runCatching { Api.fetchPuzzle(prefs.serverUrl, game, level) }
+        result = runCatching {
+            if (game.local) LocalPuzzles.generate(game, level) else Api.fetchPuzzle(prefs.serverUrl, game, level)
+        }
     }
 
     val r = result
     when {
         r == null -> GameScaffold(title = game.title, subtitle = level.label, onBack = onBack) { pad ->
-            Box(Modifier.padding(pad)) { LoadingView("서버에서 ${level.label} 문제를 받아오는 중…") }
+            Box(Modifier.padding(pad)) {
+                LoadingView(if (game.local) "${level.label} 문제를 만드는 중…" else "서버에서 ${level.label} 문제를 받아오는 중…")
+            }
         }
         r.isFailure -> GameScaffold(title = game.title, subtitle = level.label, onBack = onBack) { pad ->
             Box(Modifier.padding(pad)) {
@@ -318,6 +333,12 @@ private fun ServerPuzzleScreen(
                 GameType.TRIPEAKS -> TriPeaksScreen(data, level, cb)
                 GameType.SUDOKU -> SudokuScreen(data, level, cb)
                 GameType.SOKOBAN -> SokobanScreen(data, level, cb)
+                GameType.PARKING -> ParkingScreen(data, level, cb)
+                GameType.TANGRAM -> TangramScreen(data, level, cb)
+                GameType.POLY -> PolyScreen(data, level, cb)
+                GameType.ARROW -> ArrowScreen(data, level, cb)
+                GameType.ONELINE -> OneLineScreen(data, level, cb)
+                GameType.BLOCKS -> BlocksScreen(data, level, cb)
                 GameType.RIVER, GameType.BALANCE -> Unit
             }
         }

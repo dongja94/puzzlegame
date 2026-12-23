@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +36,10 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +52,8 @@ import com.minipuzzle.app.ui.ResultDialog
 import com.minipuzzle.app.ui.SmallAction
 import kotlinx.coroutines.delay
 import org.json.JSONObject
+
+private val SimColor = Color(0xFF7B1FA2)
 
 data class SudokuState(
     val values: List<Int>, // 0 = empty
@@ -65,6 +71,9 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val s = history.state
     var selected by remember { mutableIntStateOf(-1) }
     var noteMode by remember { mutableStateOf(false) }
+    var simMode by remember { mutableStateOf(false) }
+    // the one candidate being tried out: (cell index, digit) — only one at a time on the whole board
+    var simTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var seconds by remember { mutableIntStateOf(0) }
     var reported by remember { mutableStateOf(false) }
     val solved = s.values == solution
@@ -84,16 +93,8 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
         j != i && (j / 9 == i / 9 || j % 9 == i % 9 || (j / 27 == i / 27 && (j % 9) / 3 == (i % 9) / 3))
     }
 
-    fun input(n: Int) {
-        val i = selected
-        if (i < 0 || givens[i] != 0 || solved) return
-        if (noteMode) {
-            if (s.values[i] != 0) return
-            val cur = s.notes[i]
-            val next = if (n in cur) cur - n else cur + n
-            history.push(s.copy(notes = s.notes.toMutableList().also { it[i] = next }))
-            return
-        }
+    /** Fills cell [i] with [n] for real, exactly as a normal number-pad entry. */
+    fun place(i: Int, n: Int) {
         if (s.values[i] == n) return
         val wrong = solution[i] != n
         val values = s.values.toMutableList().also { it[i] = n }
@@ -104,7 +105,30 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
         history.push(s.copy(values = values, notes = notes, mistakes = s.mistakes + if (wrong) 1 else 0))
     }
 
+    fun input(n: Int) {
+        val i = selected
+        if (i < 0 || givens[i] != 0 || solved) return
+        if (simMode) {
+            // only a digit already in this cell's notes can be simulated; pressing it again cancels
+            if (s.values[i] != 0 || n !in s.notes[i]) return
+            simTarget = if (simTarget == (i to n)) null else i to n
+            return
+        }
+        if (noteMode) {
+            if (s.values[i] != 0) return
+            val cur = s.notes[i]
+            val next = if (n in cur) cur - n else cur + n
+            history.push(s.copy(notes = s.notes.toMutableList().also { it[i] = next }))
+            return
+        }
+        place(i, n)
+    }
+
     fun erase() {
+        if (simMode) {
+            simTarget = null
+            return
+        }
         val i = selected
         if (i < 0 || givens[i] != 0) return
         if (s.values[i] == 0 && s.notes[i].isEmpty()) return
@@ -130,7 +154,24 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     }
 
     val counts = IntArray(10).also { arr -> s.values.forEachIndexed { i, v -> if (v != 0 && v == solution[i]) arr[v]++ } }
-    val selValue = if (selected >= 0) s.values[selected] else 0
+    // The simulation stays valid only while its cell is still empty and still holds that note (undo etc. may change it).
+    val sim = simTarget?.takeIf { (c, n) -> simMode && s.values[c] == 0 && n in s.notes[c] }
+    // Treat the simulated digit as if it were filled in and check it against the sudoku rules:
+    // a peer already holding the digit is a direct clash, and a peer whose only note is that digit would be left with none.
+    val simConflicts: Set<Int> = sim?.let { (c, n) ->
+        peers(c).filter { p -> s.values[p] == n || (s.values[p] == 0 && s.notes[p] == setOf(n)) }.toSet()
+    } ?: emptySet()
+    val selValue = when {
+        selected < 0 -> 0
+        sim != null && sim.first == selected -> sim.second
+        else -> s.values[selected]
+    }
+
+    val padBorder = when {
+        simMode -> SimColor
+        noteMode -> PuzzleColors.Gold
+        else -> Color(0xFFCCCCCC)
+    }
 
     GameScaffold(
         title = "스도쿠",
@@ -140,9 +181,23 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
         actions = { TextButton(onClick = cb.onNewGame) { Text("새 문제", color = Color.White, fontSize = 14.sp) } },
     ) { pad ->
         val board: @Composable (Modifier) -> Unit = { m ->
-            SudokuBoard(m, s, givens, solution, selected, selValue) { selected = it }
+            SudokuBoard(m, s, givens, solution, selected, selValue, sim, simConflicts) { selected = it }
         }
         val actions: @Composable () -> Unit = {
+            if (simMode) {
+                val msg = when {
+                    sim == null -> "메모가 있는 칸을 고르고 메모 숫자를 눌러 시험해 보세요"
+                    simConflicts.isEmpty() -> "${sim.first / 9 + 1}행 ${sim.first % 9 + 1}열 = ${sim.second} · 규칙상 문제 없음"
+                    else -> "${sim.first / 9 + 1}행 ${sim.first % 9 + 1}열 = ${sim.second} · 충돌 ${simConflicts.size}곳"
+                }
+                Text(
+                    msg,
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    fontSize = 13.sp,
+                    color = if (simConflicts.isNotEmpty()) PuzzleColors.CardRed else SimColor,
+                    textAlign = TextAlign.Center,
+                )
+            }
             FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -150,7 +205,21 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
             ) {
                 SmallAction("되돌리기", enabled = history.canUndo) { history.undo() }
                 SmallAction("지우기") { erase() }
-                SmallAction(if (noteMode) "메모 ON" else "메모 OFF", primary = noteMode) { noteMode = !noteMode }
+                SmallAction(if (noteMode) "메모 ON" else "메모 OFF", primary = noteMode) {
+                    noteMode = !noteMode
+                    if (noteMode) simMode = false
+                }
+                SmallAction(if (simMode) "시뮬 ON" else "시뮬 OFF", primary = simMode) {
+                    simMode = !simMode
+                    if (simMode) noteMode = false else simTarget = null
+                }
+                if (simMode) {
+                    // turn the simulated digit into a real entry (counted as a mistake if it is wrong, like any entry)
+                    SmallAction("적용", enabled = sim != null && !solved, primary = true) {
+                        sim?.let { (c, n) -> place(c, n) }
+                        simTarget = null
+                    }
+                }
                 SmallAction("힌트") { hint() }
             }
         }
@@ -167,7 +236,7 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
                     ) {
                         val keyH = minOf(56.dp, (areaH - 120.dp) / 3).coerceAtLeast(36.dp)
                         for (r in 0 until 3) {
-                            NumberPadRow((r * 3 + 1)..(r * 3 + 3), keyH, counts, noteMode, ::input)
+                            NumberPadRow((r * 3 + 1)..(r * 3 + 3), keyH, counts, padBorder, ::input)
                         }
                         actions()
                     }
@@ -178,7 +247,7 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
                     Spacer(Modifier.height(8.dp))
                     // key height follows the key width, but never grows past 60dp or shrinks below 40dp
                     val keyW = (areaW - 4.dp * 8) / 9
-                    NumberPadRow(1..9, (keyW / 0.8f).coerceIn(40.dp, 60.dp), counts, noteMode, ::input)
+                    NumberPadRow(1..9, (keyW / 0.8f).coerceIn(40.dp, 60.dp), counts, padBorder, ::input)
                     Spacer(Modifier.height(4.dp))
                     actions()
                 }
@@ -206,8 +275,13 @@ private fun SudokuBoard(
     solution: List<Int>,
     selected: Int,
     selValue: Int,
+    sim: Pair<Int, Int>?,
+    simConflicts: Set<Int>,
     onSelect: (Int) -> Unit,
 ) {
+    val simCell = sim?.first ?: -1
+    val simDigit = sim?.second ?: 0
+    fun isPeer(a: Int, b: Int) = a != b && (a / 9 == b / 9 || a % 9 == b % 9 || (a / 27 == b / 27 && (a % 9) / 3 == (b % 9) / 3))
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         // Whole pixels per cell, so the nine cells line up exactly with the grid lines drawn on top.
         val density = LocalDensity.current
@@ -240,7 +314,13 @@ private fun SudokuBoard(
                             selected = i == selected,
                             related = selected >= 0 && (i / 9 == selected / 9 || i % 9 == selected % 9 ||
                                 (i / 27 == selected / 27 && c / 3 == (selected % 9) / 3)),
-                            sameNumber = selValue != 0 && s.values[i] == selValue,
+                            sameNumber = selValue != 0 && (s.values[i] == selValue || (i == simCell && simDigit == selValue)),
+                            highlightNote = selValue,
+                            simValue = if (i == simCell) simDigit else 0,
+                            simBad = i == simCell && simConflicts.isNotEmpty(),
+                            conflict = i in simConflicts,
+                            // notes of the simulated digit that the simulated placement would rule out
+                            struckNote = if (simCell >= 0 && isPeer(i, simCell)) simDigit else 0,
                             size = cell,
                             onClick = { onSelect(i) },
                         )
@@ -253,7 +333,7 @@ private fun SudokuBoard(
 
 /** One row of number keys; the digits scale with the key so they never spill out on small screens. */
 @Composable
-private fun NumberPadRow(numbers: IntRange, keyHeight: Dp, counts: IntArray, noteMode: Boolean, onInput: (Int) -> Unit) {
+private fun NumberPadRow(numbers: IntRange, keyHeight: Dp, counts: IntArray, borderColor: Color, onInput: (Int) -> Unit) {
     val density = LocalDensity.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         for (n in numbers) {
@@ -263,7 +343,7 @@ private fun NumberPadRow(numbers: IntRange, keyHeight: Dp, counts: IntArray, not
                     .weight(1f)
                     .height(keyHeight)
                     .background(if (done) Color(0xFFE0E0E0) else Color.White, RoundedCornerShape(10.dp))
-                    .border(1.dp, if (noteMode) PuzzleColors.Gold else Color(0xFFCCCCCC), RoundedCornerShape(10.dp))
+                    .border(1.dp, borderColor, RoundedCornerShape(10.dp))
                     .clickable(enabled = !done) { onInput(n) },
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
@@ -286,10 +366,16 @@ private fun SudokuCell(
     selected: Boolean,
     related: Boolean,
     sameNumber: Boolean,
+    highlightNote: Int,
+    simValue: Int,
+    simBad: Boolean,
+    conflict: Boolean,
+    struckNote: Int,
     size: Dp,
     onClick: () -> Unit,
 ) {
     val bg = when {
+        conflict -> Color(0xFFFFCDD2)
         selected -> Color(0xFFBBDEFB)
         sameNumber -> Color(0xFFC5E1A5)
         related -> Color(0xFFEEF3F8)
@@ -300,7 +386,18 @@ private fun SudokuCell(
         Modifier.size(size).background(bg).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (value != 0) {
+        if (simValue != 0) {
+            // simulated digit: drawn like a filled-in number, in its own colour, with a ring around the cell
+            val ring = if (simBad) PuzzleColors.CardRed else SimColor
+            Box(Modifier.fillMaxSize().padding(2.dp).border(1.5.dp, ring, RoundedCornerShape(4.dp)))
+            Text(
+                "$simValue",
+                fontSize = with(density) { (size * 0.58f).toSp() },
+                fontWeight = FontWeight.Medium,
+                fontStyle = FontStyle.Italic,
+                color = ring,
+            )
+        } else if (value != 0) {
             Text(
                 "$value",
                 fontSize = with(density) { (size * 0.58f).toSp() },
@@ -316,8 +413,27 @@ private fun SudokuCell(
                 for (r in 0 until 3) Row(Modifier.weight(1f)) {
                     for (c in 0 until 3) {
                         val n = r * 3 + c + 1
-                        Box(Modifier.weight(1f).fillMaxSize(), contentAlignment = Alignment.Center) {
-                            if (n in notes) Text("$n", fontSize = with(density) { (size * 0.24f).toSp() }, color = Color.Gray, lineHeight = with(density) { (size * 0.26f).toSp() })
+                        val struck = n == struckNote
+                        val hl = !struck && n == highlightNote
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxSize()
+                                .then(if (hl && n in notes) Modifier.background(Color(0xFF9CCC65), CircleShape) else Modifier),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (n in notes) Text(
+                                "$n",
+                                fontSize = with(density) { (size * 0.24f).toSp() },
+                                lineHeight = with(density) { (size * 0.26f).toSp() },
+                                fontWeight = if (hl) FontWeight.Bold else FontWeight.Normal,
+                                color = when {
+                                    struck -> PuzzleColors.CardRed.copy(alpha = 0.6f)
+                                    hl -> Color(0xFF1B3A0A)
+                                    else -> Color.Gray
+                                },
+                                textDecoration = if (struck) TextDecoration.LineThrough else null,
+                            )
                         }
                     }
                 }
