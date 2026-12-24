@@ -36,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.core.LocalGenerator
@@ -366,12 +367,38 @@ private fun snap(l: BlocksLayout, board: List<Int>, shape: BlockShape, centre: O
     return if (BlocksRules.canPlace(board, shape, gx, gy)) gx to gy else null
 }
 
+/**
+ * Progress for "이어서 하기": the board (blocks and stones), the tray, how many sets were dealt and the counters.
+ * Later deals depend only on the puzzle seed, the board and the deal number, so play goes on exactly as before.
+ */
+internal object BlocksSave {
+    fun encode(s: BlocksState): JSONObject = JSONObject()
+        .put("board", JSONArray(s.board))
+        .put("tray", JSONArray(s.tray))
+        .put("deals", s.deals)
+        .put("score", s.score)
+        .put("combo", s.combo)
+        .put("placed", s.placed)
+
+    fun decode(o: JSONObject): BlocksState {
+        val ba = o.getJSONArray("board")
+        require(ba.length() == BOARD * BOARD)
+        val board = (0 until ba.length()).map { ba.getInt(it) }
+        val ta = o.getJSONArray("tray")
+        require(ta.length() == 3)
+        val tray = (0 until 3).map { ta.getInt(it) }
+        require(tray.all { it == -1 || it in BlockShapes.all.indices })
+        return BlocksState(board, tray, o.getInt("deals"), o.optInt("score"), o.optInt("combo"), o.optInt("placed"))
+    }
+}
+
 @Composable
 fun BlocksScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val params = remember { BlocksGen.parse(data) }
     val initial = remember { BlocksRules.initial(params) }
-    val history = remember { History(initial) }
+    val history = remember { History(cb.restore { BlocksSave.decode(it) } ?: initial) }
     val s = history.state
+    AutoSave(cb.onSave, s) { BlocksSave.encode(it) }
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("mini_puzzle", Context.MODE_PRIVATE) }
     val bestKey = "best_blocks_${level.key}"

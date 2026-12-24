@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.ui.ActionBar
@@ -155,7 +156,8 @@ object KlondikeRules {
 // ---------------------------------------------------------------------------
 @Composable
 fun KlondikeScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
-    val history = remember { History(KlondikeRules.fromJson(data)) }
+    val history = remember { History(cb.restore { KlondikeSave.decode(it) } ?: KlondikeRules.fromJson(data)) }
+    AutoSave(cb.onSave, history.state) { KlondikeSave.encode(it) }
     val s = history.state
     var sel by remember { mutableStateOf<KSel?>(null) }
     var autoRunning by remember { mutableStateOf(false) }

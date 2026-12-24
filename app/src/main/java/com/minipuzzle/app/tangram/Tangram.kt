@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.core.LocalGenerator
@@ -422,14 +423,45 @@ private val PieceColors = listOf(
 )
 private val Silhouette = Color(0xFF37474F)
 
+/** Progress for "이어서 하기": every piece's placement, the drawing order, the move count, the layout and the hints shown. */
+internal object TangramSave {
+    fun encode(s: TangramState, hints: List<Int>): JSONObject = JSONObject()
+        .put("placements", JSONArray(s.placements.map { p ->
+            JSONObject().put("rot", p.rot).put("flip", p.flip).put("x", p.x).put("y", p.y)
+        }))
+        .put("order", JSONArray(s.order))
+        .put("moves", s.moves)
+        .put("wide", s.wide)
+        .put("hints", JSONArray(hints))
+
+    fun decode(o: JSONObject): Pair<TangramState, List<Int>> {
+        val pa = o.getJSONArray("placements")
+        require(pa.length() == 7)
+        val placements = (0 until 7).map { i ->
+            val p = pa.getJSONObject(i)
+            Placement(p.getInt("rot"), p.getBoolean("flip"), p.getDouble("x"), p.getDouble("y"))
+        }
+        val oa = o.getJSONArray("order")
+        val order = (0 until oa.length()).map { oa.getInt(it) }
+        require(order.sorted() == (0 until 7).toList())
+        val ha = o.optJSONArray("hints") ?: JSONArray()
+        val hints = (0 until ha.length()).map { ha.getInt(it) }
+        require(hints.all { it in 0 until 7 })
+        return TangramState(placements, order, o.optInt("moves"), o.optBoolean("wide")) to hints
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TangramScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val puzzle = remember { TangramRules.parse(data) }
     val outline = remember { TangramRules.outlineVertices(puzzle) }
-    val history = remember { History(TangramRules.initialState(puzzle, false)) }
+    val saved = remember { cb.restore { TangramSave.decode(it) } }
+    val history = remember { History(saved?.first ?: TangramRules.initialState(puzzle, false)) }
     val s = history.state
-    val hints = remember { mutableStateListOf<Int>() }
+    val hints = remember { mutableStateListOf<Int>().also { l -> saved?.second?.let { l.addAll(it) } } }
+    // saved only when a move is committed (moves/undo/reset), a hint is taken or the layout changes — not on every drag frame
+    AutoSave(cb.onSave, Triple(s.moves, hints.toList(), s.wide)) { TangramSave.encode(history.state, hints) }
     var reported by remember { mutableStateOf(false) }
     val solved = remember(s.placements) { TangramRules.isSolved(puzzle, s) }
     if (solved && !reported) {

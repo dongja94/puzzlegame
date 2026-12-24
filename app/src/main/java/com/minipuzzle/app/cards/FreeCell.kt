@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.ui.ActionBar
@@ -167,7 +168,8 @@ object FreeCellRules {
 
 @Composable
 fun FreeCellScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
-    val history = remember { History(FreeCellRules.autoplay(FreeCellRules.fromJson(data))) }
+    val history = remember { History(cb.restore { FreeCellSave.decode(it) } ?: FreeCellRules.autoplay(FreeCellRules.fromJson(data))) }
+    AutoSave(cb.onSave, history.state) { FreeCellSave.encode(it) }
     val s = history.state
     var sel by remember { mutableStateOf<FSel?>(null) }
     var message by remember { mutableStateOf<String?>(null) }

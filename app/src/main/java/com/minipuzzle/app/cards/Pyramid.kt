@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.ui.ActionBar
@@ -115,7 +116,8 @@ object PyramidRules {
 
 @Composable
 fun PyramidScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
-    val history = remember { History(PyramidRules.fromJson(data)) }
+    val history = remember { History(cb.restore { PyramidSave.decode(it) } ?: PyramidRules.fromJson(data)) }
+    AutoSave(cb.onSave, history.state) { PyramidSave.encode(it) }
     val s = history.state
     var sel by remember { mutableStateOf<Int?>(null) }
     var hint by remember { mutableStateOf<List<Int>>(emptyList()) }

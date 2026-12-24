@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.core.LocalGenerator
@@ -513,14 +514,43 @@ private fun DrawScope.drawPiece(lat: Lattice, cells: List<Cell>, scale: Float, o
     }
 }
 
+/** Progress for "이어서 하기": each piece's orientation, the board cells of placed pieces and the counters. */
+internal object PolySave {
+    private fun cells(cs: List<Cell>) = JSONArray(cs.map { JSONArray(listOf(it.a, it.b, it.c)) })
+
+    private fun cells(a: JSONArray) = (0 until a.length()).map { i ->
+        val c = a.getJSONArray(i)
+        Cell(c.getInt(0), c.getInt(1), c.getInt(2))
+    }
+
+    fun encode(s: PolyState): JSONObject = JSONObject()
+        .put("shapes", JSONArray(s.shapes.map { cells(it) }))
+        .put("placed", JSONObject().also { o -> for ((i, cs) in s.placed) o.put(i.toString(), cells(cs)) })
+        .put("moves", s.moves)
+        .put("hints", s.hints)
+
+    fun decode(o: JSONObject, puzzle: PolyPuzzle): PolyState {
+        val sa = o.getJSONArray("shapes")
+        require(sa.length() == puzzle.pieces.size)
+        val shapes = (0 until sa.length()).map { cells(sa.getJSONArray(it)) }
+        require(shapes.indices.all { shapes[it].size == puzzle.pieces[it].size })
+        val po = o.getJSONObject("placed")
+        val board = puzzle.board.toSet()
+        val placed = po.keys().asSequence().associate { k -> k.toInt() to cells(po.getJSONArray(k)) }
+        require(placed.all { (i, cs) -> i in shapes.indices && cs.size == shapes[i].size && cs.all { it in board } })
+        return PolyState(shapes, placed, o.optInt("moves"), o.optInt("hints"))
+    }
+}
+
 @Composable
 fun PolyScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val puzzle = remember { PolyGen.parse(data) }
     val lat = puzzle.lattice
     val boardSet = remember { puzzle.board.toSet() }
     val initial = remember { PolyState(puzzle.pieces, emptyMap()) }
-    val history = remember { History(initial) }
+    val history = remember { History(cb.restore { PolySave.decode(it, puzzle) } ?: initial) }
     val s = history.state
+    AutoSave(cb.onSave, s) { PolySave.encode(it) }
     val n = puzzle.pieces.size
     val solved = PolyRules.solved(puzzle, s)
     var reported by remember { mutableStateOf(false) }

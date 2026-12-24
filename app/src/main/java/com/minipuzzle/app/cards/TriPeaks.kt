@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.ui.ActionBar
@@ -114,7 +115,8 @@ object TriPeaksRules {
 
 @Composable
 fun TriPeaksScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
-    val history = remember { History(TriPeaksRules.fromJson(data)) }
+    val history = remember { History(cb.restore { TriPeaksSave.decode(it) } ?: TriPeaksRules.fromJson(data)) }
+    AutoSave(cb.onSave, history.state) { TriPeaksSave.encode(it) }
     val s = history.state
     var hint by remember { mutableStateOf<Int?>(null) }
     var stockHint by remember { mutableStateOf(false) }

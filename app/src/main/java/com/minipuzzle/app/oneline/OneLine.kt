@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.core.LocalGenerator
@@ -265,16 +266,37 @@ data class OneLineState(val path: List<Int>)
 private val TrailA = Color(0xFF26A69A)
 private val TrailB = Color(0xFF9CCC65)
 
+/** Saved progress for "이어서 하기". */
+internal data class OneLineProgress(val state: OneLineState, val hints: Int)
+
+/** Progress for "이어서 하기": the path drawn so far and the hint count. */
+internal object OneLineSave {
+    fun encode(pr: OneLineProgress): JSONObject = JSONObject()
+        .put("path", JSONArray(pr.state.path))
+        .put("hints", pr.hints)
+
+    fun decode(o: JSONObject, p: OneLinePuzzle): OneLineProgress {
+        val a = o.getJSONArray("path")
+        val path = (0 until a.length()).map { a.getInt(it) }
+        // a real path: from the start tile, one neighbouring tile at a time, never twice on a tile
+        require(path.isNotEmpty() && path[0] == p.start && path.all { p.isTile(it) } && path.toSet().size == path.size)
+        require(path.zipWithNext().all { (x, y) -> p.adjacent(x, y) })
+        return OneLineProgress(OneLineState(path), o.optInt("hints"))
+    }
+}
+
 @Composable
 fun OneLineScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val p = remember { OneLinePuzzle.fromJson(data) }
     val initial = remember { OneLineState(listOf(p.start)) }
-    val history = remember { History(initial) }
+    val restored = remember { cb.restore { OneLineSave.decode(it, p) } }
+    val history = remember { History(restored?.state ?: initial) }
     val s = history.state
     val solved = OneLineRules.solved(p, s.path)
     var reported by remember { mutableStateOf(false) }
     var hintCells by remember { mutableStateOf<List<Int>>(emptyList()) }
-    var hints by remember { mutableIntStateOf(0) }
+    var hints by remember { mutableIntStateOf(restored?.hints ?: 0) }
+    AutoSave(cb.onSave, OneLineProgress(s, hints)) { OneLineSave.encode(it) }
     if (solved && !reported) {
         reported = true
         cb.onWin()

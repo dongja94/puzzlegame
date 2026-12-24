@@ -44,6 +44,8 @@ import com.minipuzzle.app.ui.ActionBar
 import com.minipuzzle.app.ui.GameScaffold
 import com.minipuzzle.app.ui.ResultDialog
 import com.minipuzzle.app.ui.SmallAction
+import com.minipuzzle.app.core.AutoSave
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
 
@@ -91,12 +93,32 @@ object SokobanRules {
     fun solved(lv: SokobanLevel, s: SokobanState) = s.boxes.all { it in lv.goals }
 }
 
+/** Progress for "이어서 하기": player cell, box cells and the move counters. */
+internal object SokobanSave {
+    fun encode(s: SokobanState): JSONObject = JSONObject()
+        .put("player", s.player)
+        .put("boxes", JSONArray(s.boxes.sorted()))
+        .put("moves", s.moves)
+        .put("pushes", s.pushes)
+        .put("lastDir", s.lastDir)
+
+    fun decode(o: JSONObject, lv: SokobanLevel, initial: SokobanState): SokobanState {
+        val a = o.getJSONArray("boxes")
+        val boxes = (0 until a.length()).map { a.getInt(it) }.toSet()
+        val player = o.getInt("player")
+        require(player in lv.floor && boxes.all { it in lv.floor } && player !in boxes)
+        require(boxes.size == initial.boxes.size)
+        return SokobanState(player, boxes, o.optInt("moves"), o.optInt("pushes"), o.optInt("lastDir", 2).coerceIn(0, 3))
+    }
+}
+
 @Composable
 fun SokobanScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val rows = remember { data.getJSONArray("map").let { a -> (0 until a.length()).map { a.getString(it) } } }
     val (lv, initial) = remember { SokobanRules.parse(rows) }
-    val history = remember { History(initial) }
+    val history = remember { History(cb.restore { SokobanSave.decode(it, lv, initial) } ?: initial) }
     val s = history.state
+    AutoSave(cb.onSave, s) { SokobanSave.encode(it) }
     val optimal = data.optInt("optimalPushes", 0)
     val solved = SokobanRules.solved(lv, s)
     var reported by remember { mutableStateOf(false) }

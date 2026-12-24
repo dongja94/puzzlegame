@@ -51,7 +51,9 @@ import com.minipuzzle.app.ui.PuzzleColors
 import com.minipuzzle.app.ui.ResultDialog
 import com.minipuzzle.app.ui.SmallAction
 import kotlinx.coroutines.delay
+import org.json.JSONArray
 import org.json.JSONObject
+import com.minipuzzle.app.core.AutoSave
 
 private val SimColor = Color(0xFF7B1FA2)
 
@@ -62,19 +64,40 @@ data class SudokuState(
     val hintsUsed: Int = 0,
 )
 
+/** Progress for "이어서 하기": the filled digits, the notes, the counters and the elapsed time. */
+internal object SudokuSave {
+    fun encode(s: SudokuState, seconds: Int): JSONObject = JSONObject()
+        .put("values", s.values.joinToString(""))
+        .put("notes", JSONArray(s.notes.map { n -> n.sorted().joinToString("") }))
+        .put("mistakes", s.mistakes)
+        .put("hints", s.hintsUsed)
+        .put("seconds", seconds)
+
+    fun decode(o: JSONObject, givens: List<Int>): Pair<SudokuState, Int> {
+        val values = o.getString("values").map { it - '0' }
+        val notesArr = o.getJSONArray("notes")
+        require(values.size == 81 && notesArr.length() == 81)
+        // the givens must match, or the save belongs to another puzzle
+        require(givens.indices.all { givens[it] == 0 || givens[it] == values[it] })
+        val notes = (0 until 81).map { i -> notesArr.getString(i).map { it - '0' }.toSet() }
+        return SudokuState(values, notes, o.optInt("mistakes"), o.optInt("hints")) to o.optInt("seconds")
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val givens = remember { data.getString("puzzle").map { it - '0' } }
     val solution = remember { data.getString("solution").map { it - '0' } }
-    val history = remember { History(SudokuState(givens, List(81) { emptySet() })) }
+    val saved = remember { cb.restore { SudokuSave.decode(it, givens) } }
+    val history = remember { History(saved?.first ?: SudokuState(givens, List(81) { emptySet() })) }
     val s = history.state
     var selected by remember { mutableIntStateOf(-1) }
     var noteMode by remember { mutableStateOf(false) }
     var simMode by remember { mutableStateOf(false) }
     // the chain of digits being tried out, in the order they were tried: (cell index, digit)
     var simSteps by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
-    var seconds by remember { mutableIntStateOf(0) }
+    var seconds by remember { mutableIntStateOf(saved?.second ?: 0) }
     var reported by remember { mutableStateOf(false) }
     val solved = s.values == solution
 
@@ -84,6 +107,7 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
             seconds++
         }
     }
+    AutoSave(cb.onSave, s) { SudokuSave.encode(it, seconds) }
     if (solved && !reported) {
         reported = true
         cb.onWin()

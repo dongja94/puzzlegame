@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.core.LocalGenerator
@@ -180,14 +181,43 @@ private val CarColors = listOf(
     Color(0xFF8E24AA), Color(0xFFFB8C00), Color(0xFF00ACC1), Color(0xFFF06292),
 )
 
+/** Progress for "이어서 하기": where each remaining car stands, which cars left (and which way), and the move count. */
+internal object ParkingSave {
+    fun encode(s: ParkState): JSONObject = JSONObject()
+        .put("cars", JSONArray().also { a -> for (c in s.cars) a.put(JSONObject().put("id", c.id).put("x", c.x).put("y", c.y)) })
+        .put("gone", JSONObject().also { g -> for ((id, d) in s.gone) g.put("$id", d) })
+        .put("moves", s.moves)
+
+    fun decode(o: JSONObject, w: Int, h: Int, allCars: List<Car>): ParkState {
+        val byId = allCars.associateBy { it.id }
+        val a = o.getJSONArray("cars")
+        val cars = (0 until a.length()).map { i ->
+            val c = a.getJSONObject(i)
+            val car = byId.getValue(c.getInt("id"))
+            // a car only slides along its own axis
+            if (car.horizontal) car.copy(x = c.getInt("x")) else car.copy(y = c.getInt("y"))
+        }
+        val g = o.getJSONObject("gone")
+        val gone = g.keys().asSequence().associate { it.toInt() to g.getInt(it) }
+        require(cars.map { it.id }.toSet().size == cars.size && gone.keys.all { it in byId } && cars.none { it.id in gone })
+        require(cars.size + gone.size == allCars.size)
+        val occ = HashSet<Int>()
+        for (c in cars) for ((cx, cy) in c.cells()) {
+            require(cx in 0 until w && cy in 0 until h && occ.add(cy * w + cx))
+        }
+        return ParkState(cars, gone, o.optInt("moves"))
+    }
+}
+
 @Composable
 fun ParkingScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val w = remember { data.getInt("w") }
     val h = remember { data.getInt("h") }
     val allCars = remember { ParkingRules.parseCars(data) }
     val initial = remember { ParkState(allCars) }
-    val history = remember { History(initial) }
+    val history = remember { History(cb.restore { ParkingSave.decode(it, w, h, allCars) } ?: initial) }
     val s = history.state
+    AutoSave(cb.onSave, s) { ParkingSave.encode(it) }
     val solved = s.cars.isEmpty()
     var reported by remember { mutableStateOf(false) }
     if (solved && !reported) {
@@ -256,7 +286,7 @@ fun ParkingScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
             }
             ActionBar(Modifier.background(Color(0xFF1C262B))) {
                 SmallAction("되돌리기", enabled = history.canUndo) { history.undo() }
-                SmallAction("처음부터", enabled = history.canUndo) { history.reset(initial) }
+                SmallAction("처음부터", enabled = history.canUndo || s != initial) { history.reset(initial) }
                 SmallAction("새 문제") { cb.onNewGame() }
             }
         }

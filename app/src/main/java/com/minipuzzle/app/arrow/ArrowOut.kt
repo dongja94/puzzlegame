@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.core.LocalGenerator
@@ -291,6 +292,26 @@ private val LineColors = listOf(
     Color(0xFF00ACC1), Color(0xFFD81B60), Color(0xFF6D4C41), Color(0xFF3949AB), Color(0xFF7CB342),
 )
 
+/** Saved progress for "이어서 하기". */
+internal data class ArrowProgress(val state: ArrowState, val mistakes: Int, val hints: Int)
+
+/** Progress for "이어서 하기": the lines still on the board, the move count and the mistake / hint counters. */
+internal object ArrowSave {
+    fun encode(p: ArrowProgress): JSONObject = JSONObject()
+        .put("alive", JSONArray(p.state.alive.sorted()))
+        .put("moves", p.state.moves)
+        .put("mistakes", p.mistakes)
+        .put("hints", p.hints)
+
+    fun decode(o: JSONObject, arrows: List<Arrow>): ArrowProgress {
+        val ids = arrows.map { it.id }.toSet()
+        val a = o.getJSONArray("alive")
+        val alive = (0 until a.length()).map { a.getInt(it) }.toSet()
+        require(alive.all { it in ids })
+        return ArrowProgress(ArrowState(alive, o.optInt("moves")), o.optInt("mistakes"), o.optInt("hints"))
+    }
+}
+
 @Composable
 fun ArrowScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val w = remember { data.getInt("w") }
@@ -298,10 +319,13 @@ fun ArrowScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     val limit = remember { data.optInt("limit", 0) }
     val arrows = remember { ArrowRules.parse(data) }
     val initial = remember { ArrowState(arrows.map { it.id }.toSet()) }
-    val history = remember { History(initial) }
+    val restored = remember { cb.restore { ArrowSave.decode(it, arrows) } }
+    val history = remember { History(restored?.state ?: initial) }
     val s = history.state
-    var mistakes by remember { mutableIntStateOf(0) }
-    var hints by remember { mutableIntStateOf(0) }
+    var mistakes by remember { mutableIntStateOf(restored?.mistakes ?: 0) }
+    var hints by remember { mutableIntStateOf(restored?.hints ?: 0) }
+    val progress = ArrowProgress(s, mistakes, hints)
+    AutoSave(cb.onSave, progress) { ArrowSave.encode(it) }
     val solved = s.alive.isEmpty()
     val lost = !solved && limit > 0 && mistakes >= limit
     var reported by remember { mutableStateOf(false) }
@@ -452,7 +476,7 @@ fun ArrowScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
             }
             ActionBar(Modifier.background(Color(0xFFD7CCC8))) {
                 SmallAction("되돌리기", enabled = history.canUndo && !lost) { history.undo() }
-                SmallAction("처음부터", enabled = history.canUndo || mistakes > 0) { restart() }
+                SmallAction("처음부터", enabled = history.canUndo || s != initial || mistakes > 0) { restart() }
                 SmallAction("힌트", enabled = !solved && !lost) { hint() }
                 SmallAction("새 문제") { cb.onNewGame() }
             }

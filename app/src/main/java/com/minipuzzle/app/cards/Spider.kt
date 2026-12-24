@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.minipuzzle.app.GameCallbacks
+import com.minipuzzle.app.core.AutoSave
 import com.minipuzzle.app.core.History
 import com.minipuzzle.app.core.Level
 import com.minipuzzle.app.ui.ActionBar
@@ -153,7 +154,8 @@ object SpiderRules {
 
 @Composable
 fun SpiderScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
-    val history = remember { History(SpiderRules.fromJson(data)) }
+    val history = remember { History(cb.restore { SpiderSave.decode(it) } ?: SpiderRules.fromJson(data)) }
+    AutoSave(cb.onSave, history.state) { SpiderSave.encode(it) }
     val s = history.state
     var sel by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var hint by remember { mutableStateOf<Triple<Int, Int, Int>?>(null) }

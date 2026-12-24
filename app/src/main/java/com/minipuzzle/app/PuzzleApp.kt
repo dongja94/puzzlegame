@@ -65,6 +65,10 @@ import com.minipuzzle.app.parking.ParkingScreen
 import com.minipuzzle.app.poly.PolyScreen
 import com.minipuzzle.app.tangram.TangramScreen
 import com.minipuzzle.app.core.Prefs
+import com.minipuzzle.app.core.SavedGame
+import com.minipuzzle.app.core.SavedGames
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.minipuzzle.app.balance.BalanceListScreen
 import com.minipuzzle.app.balance.BalancePlayScreen
 import com.minipuzzle.app.river.RiverListScreen
@@ -81,7 +85,7 @@ import org.json.JSONObject
 sealed interface Screen {
     data object Home : Screen
     data class ChooseLevel(val game: GameType) : Screen
-    data class Play(val game: GameType, val level: Level) : Screen
+    data class Play(val game: GameType, val level: Level, val resume: SavedGame? = null) : Screen
     data object RiverList : Screen
     data class RiverPlay(val puzzleId: String) : Screen
     data object BalanceList : Screen
@@ -93,12 +97,20 @@ class GameCallbacks(
     val onBack: () -> Unit,
     val onNewGame: () -> Unit,
     val onWin: () -> Unit,
-)
+    /** Progress saved earlier for this very puzzle (when continuing a game), or null for a fresh start. */
+    val saved: JSONObject? = null,
+    /** Stores the current progress; the game screen calls it whenever its state changes (see AutoSave). */
+    val onSave: (JSONObject) -> Unit = {},
+) {
+    /** Reads [saved] back with [decode]; a save that no longer fits the screen is ignored. */
+    fun <T> restore(decode: (JSONObject) -> T): T? = saved?.let { runCatching { decode(it) }.getOrNull() }
+}
 
 @Composable
 fun PuzzleApp() {
     val context = LocalContext.current
     val prefs = remember { Prefs(context) }
+    val saves = remember { SavedGames(context) }
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     var showSettings by remember { mutableStateOf(false) }
     var statsVersion by remember { mutableIntStateOf(0) }
@@ -124,13 +136,23 @@ fun PuzzleApp() {
             onSettings = { showSettings = true },
         )
         is Screen.ChooseLevel -> key(statsVersion) {
-            LevelScreen(screen.game, prefs, onBack = ::pop, onChoose = { push(Screen.Play(screen.game, it)) })
+            LevelScreen(
+                screen.game, prefs, saves.load(screen.game),
+                onBack = ::pop,
+                onChoose = { push(Screen.Play(screen.game, it)) },
+                onResume = { push(Screen.Play(screen.game, it.level, it)) },
+            )
         }
         is Screen.Play -> ServerPuzzleScreen(
             game = screen.game,
             level = screen.level,
             prefs = prefs,
-            onBack = ::pop,
+            saves = saves,
+            resume = screen.resume,
+            onBack = {
+                pop()
+                statsVersion++ // the level screen re-reads the saved game
+            },
             onSettings = { showSettings = true },
             onWin = {
                 prefs.addWin("${screen.game.key}_${screen.level.key}")
@@ -235,11 +257,18 @@ private fun GameTile(game: GameType, onOpen: (GameType) -> Unit) {
 }
 
 @Composable
-private fun LevelScreen(game: GameType, prefs: Prefs, onBack: () -> Unit, onChoose: (Level) -> Unit) {
+private fun LevelScreen(
+    game: GameType,
+    prefs: Prefs,
+    saved: SavedGame?,
+    onBack: () -> Unit,
+    onChoose: (Level) -> Unit,
+    onResume: (SavedGame) -> Unit,
+) {
     val sub = if (game.local) "난이도 선택 · 기기에서 새 문제를 만들어요" else "난이도 선택 · 서버에서 새 문제를 받아와요"
     GameScaffold(title = game.title, subtitle = sub, onBack = onBack) { pad ->
         Column(
-            Modifier.fillMaxSize().padding(pad).padding(20.dp),
+            Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Text(game.icon, fontSize = 56.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
@@ -270,7 +299,43 @@ private fun LevelScreen(game: GameType, prefs: Prefs, onBack: () -> Unit, onChoo
                     }
                 }
             }
+            if (saved != null) {
+                // the unfinished game of this type, whatever its level
+                Card(
+                    modifier = Modifier.fillMaxWidth().clickable { onResume(saved) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.width(56.dp).height(56.dp).background(PuzzleColors.Navy, RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("▶", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("이어서 하기", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${saved.level.label} · ${agoText(saved.savedAt)} 저장",
+                                fontSize = 12.sp,
+                                color = Color.Gray,
+                            )
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+/** "방금", "5분 전", "3시간 전", "2일 전" */
+private fun agoText(at: Long): String {
+    val min = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        min < 1 -> "방금"
+        min < 60 -> "${min}분 전"
+        min < 60 * 24 -> "${min / 60}시간 전"
+        else -> "${min / (60 * 24)}일 전"
     }
 }
 
@@ -291,18 +356,33 @@ private fun ServerPuzzleScreen(
     game: GameType,
     level: Level,
     prefs: Prefs,
+    saves: SavedGames,
+    resume: SavedGame?,
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onWin: () -> Unit,
 ) {
     var reload by remember { mutableIntStateOf(0) }
     var result by remember { mutableStateOf<Result<JSONObject>?>(null) }
+    // progress to hand to the screen: only for the continued puzzle, never after "새 문제"
+    var restoreState by remember { mutableStateOf(resume?.state) }
+    // once the puzzle is cleared nothing more is saved (a game that goes on after its target, like 블록, ends here too)
+    var won by remember { mutableStateOf(false) }
 
     LaunchedEffect(reload) {
+        won = false
+        if (reload == 0 && resume != null) {
+            result = Result.success(resume.puzzle)
+            return@LaunchedEffect
+        }
+        restoreState = null
         result = null
-        result = runCatching {
+        val r = runCatching {
             if (game.local) LocalPuzzles.generate(game, level) else Api.fetchPuzzle(prefs.serverUrl, game, level)
         }
+        // a new puzzle replaces the earlier unfinished one right away
+        r.onSuccess { saves.save(game, level, it, null) }
+        result = r
     }
 
     val r = result
@@ -324,7 +404,17 @@ private fun ServerPuzzleScreen(
         }
         else -> key(reload) {
             val data = r.getOrThrow()
-            val cb = GameCallbacks(onBack = onBack, onNewGame = { reload++ }, onWin = onWin)
+            val cb = GameCallbacks(
+                onBack = onBack,
+                onNewGame = { reload++ },
+                onWin = {
+                    won = true
+                    saves.clear(game)
+                    onWin()
+                },
+                saved = restoreState,
+                onSave = { state -> if (!won) saves.save(game, level, data, state) },
+            )
             when (game) {
                 GameType.KLONDIKE -> KlondikeScreen(data, level, cb)
                 GameType.SPIDER -> SpiderScreen(data, level, cb)
