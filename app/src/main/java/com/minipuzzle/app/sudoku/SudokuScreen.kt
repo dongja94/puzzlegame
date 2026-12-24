@@ -72,8 +72,8 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     var selected by remember { mutableIntStateOf(-1) }
     var noteMode by remember { mutableStateOf(false) }
     var simMode by remember { mutableStateOf(false) }
-    // the one candidate being tried out: (cell index, digit) — only one at a time on the whole board
-    var simTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    // the chain of digits being tried out, in the order they were tried: (cell index, digit)
+    var simSteps by remember { mutableStateOf<List<Pair<Int, Int>>>(emptyList()) }
     var seconds by remember { mutableIntStateOf(0) }
     var reported by remember { mutableStateOf(false) }
     val solved = s.values == solution
@@ -93,6 +93,10 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
         j != i && (j / 9 == i / 9 || j % 9 == i % 9 || (j / 27 == i / 27 && (j % 9) / 3 == (i % 9) / 3))
     }
 
+    /** Notes of cell [i] with the digits the current simulation chain rules out removed. */
+    fun simNotesFor(i: Int): Set<Int> =
+        s.notes[i] - simSteps.filter { (c, _) -> c != i && i in peers(c) }.map { it.second }.toSet()
+
     /** Fills cell [i] with [n] for real, exactly as a normal number-pad entry. */
     fun place(i: Int, n: Int) {
         if (s.values[i] == n) return
@@ -109,9 +113,18 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
         val i = selected
         if (i < 0 || givens[i] != 0 || solved) return
         if (simMode) {
-            // only a digit already in this cell's notes can be simulated; pressing it again cancels
-            if (s.values[i] != 0 || n !in s.notes[i]) return
-            simTarget = if (simTarget == (i to n)) null else i to n
+            if (s.values[i] != 0) return
+            val at = simSteps.indexOfFirst { it.first == i }
+            if (at >= 0) {
+                // trying a cell again rewinds the chain to that step: the same digit cancels it, another digit replaces it
+                val same = simSteps[at].second == n
+                simSteps = simSteps.take(at)
+                if (same) return
+            }
+            // a digit from the cell's notes as they stand after the earlier steps (any digit if the cell has no notes)
+            val cand = simNotesFor(i)
+            if (s.notes[i].isNotEmpty() && n !in cand) return
+            simSteps = simSteps + (i to n)
             return
         }
         if (noteMode) {
@@ -126,7 +139,9 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
 
     fun erase() {
         if (simMode) {
-            simTarget = null
+            // erasing a simulated cell rewinds the chain to just before it
+            val at = simSteps.indexOfFirst { it.first == selected }
+            if (at >= 0) simSteps = simSteps.take(at)
             return
         }
         val i = selected
@@ -154,16 +169,24 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
     }
 
     val counts = IntArray(10).also { arr -> s.values.forEachIndexed { i, v -> if (v != 0 && v == solution[i]) arr[v]++ } }
-    // The simulation stays valid only while its cell is still empty and still holds that note (undo etc. may change it).
-    val sim = simTarget?.takeIf { (c, n) -> simMode && s.values[c] == 0 && n in s.notes[c] }
-    // Treat the simulated digit as if it were filled in and check it against the sudoku rules:
-    // a peer already holding the digit is a direct clash, and a peer whose only note is that digit would be left with none.
-    val simConflicts: Set<Int> = sim?.let { (c, n) ->
-        peers(c).filter { p -> s.values[p] == n || (s.values[p] == 0 && s.notes[p] == setOf(n)) }.toSet()
-    } ?: emptySet()
+    // The chain stays valid only up to the first step whose cell has since been filled (e.g. by a hint).
+    val steps = if (!simMode) emptyList() else simSteps.takeWhile { (c, _) -> s.values[c] == 0 }
+    val simValues: Map<Int, Int> = steps.toMap()
+    // Treat every simulated digit as if it were filled in and check the board against the sudoku rules:
+    // a peer holding the same digit (real or simulated) is a clash, and an empty cell whose notes
+    // the chain has wiped out completely is left with no possible digit.
+    val simConflicts: Set<Int> = buildSet {
+        for ((c, n) in steps) for (p in peers(c)) {
+            if (s.values[p] == n || simValues[p] == n) { add(p); add(c) }
+        }
+        if (steps.isNotEmpty()) for (i in 0 until 81) {
+            if (s.values[i] == 0 && i !in simValues && s.notes[i].isNotEmpty() && simNotesFor(i).isEmpty()) add(i)
+        }
+    }
+    val simOk = steps.isNotEmpty() && simConflicts.isEmpty()
     val selValue = when {
         selected < 0 -> 0
-        sim != null && sim.first == selected -> sim.second
+        selected in simValues -> simValues.getValue(selected)
         else -> s.values[selected]
     }
 
@@ -181,14 +204,15 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
         actions = { TextButton(onClick = cb.onNewGame) { Text("새 문제", color = Color.White, fontSize = 14.sp) } },
     ) { pad ->
         val board: @Composable (Modifier) -> Unit = { m ->
-            SudokuBoard(m, s, givens, solution, selected, selValue, sim, simConflicts) { selected = it }
+            SudokuBoard(m, s, givens, solution, selected, selValue, steps, simConflicts) { selected = it }
         }
         val actions: @Composable () -> Unit = {
             if (simMode) {
+                val last = steps.lastOrNull()
                 val msg = when {
-                    sim == null -> "메모가 있는 칸을 고르고 메모 숫자를 눌러 시험해 보세요"
-                    simConflicts.isEmpty() -> "${sim.first / 9 + 1}행 ${sim.first % 9 + 1}열 = ${sim.second} · 규칙상 문제 없음"
-                    else -> "${sim.first / 9 + 1}행 ${sim.first % 9 + 1}열 = ${sim.second} · 충돌 ${simConflicts.size}곳"
+                    last == null -> "칸을 고르고 메모 숫자를 눌러 차례로 시험해 보세요"
+                    simConflicts.isEmpty() -> "${steps.size}단계 · ${last.first / 9 + 1}행 ${last.first % 9 + 1}열 = ${last.second} · 규칙상 문제 없음"
+                    else -> "${steps.size}단계 · 충돌 ${simConflicts.size}곳 · 처음으로 돌아가 다시 해 보세요"
                 }
                 Text(
                     msg,
@@ -203,7 +227,13 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                SmallAction("되돌리기", enabled = history.canUndo) { history.undo() }
+                if (simMode) {
+                    // while simulating, undo steps back through the chain instead of the real moves
+                    SmallAction("되돌리기", enabled = steps.isNotEmpty()) { simSteps = steps.dropLast(1) }
+                    SmallAction("처음으로", enabled = steps.isNotEmpty()) { simSteps = emptyList() }
+                } else {
+                    SmallAction("되돌리기", enabled = history.canUndo) { history.undo() }
+                }
                 SmallAction("지우기") { erase() }
                 SmallAction(if (noteMode) "메모 ON" else "메모 OFF", primary = noteMode) {
                     noteMode = !noteMode
@@ -211,13 +241,21 @@ fun SudokuScreen(data: JSONObject, level: Level, cb: GameCallbacks) {
                 }
                 SmallAction(if (simMode) "시뮬 ON" else "시뮬 OFF", primary = simMode) {
                     simMode = !simMode
-                    if (simMode) noteMode = false else simTarget = null
+                    if (simMode) noteMode = false else simSteps = emptyList()
                 }
                 if (simMode) {
-                    // turn the simulated digit into a real entry (counted as a mistake if it is wrong, like any entry)
-                    SmallAction("적용", enabled = sim != null && !solved, primary = true) {
-                        sim?.let { (c, n) -> place(c, n) }
-                        simTarget = null
+                    // turn the whole chain into real entries in one move (a wrong digit counts as a mistake, like any entry)
+                    SmallAction("적용", enabled = simOk && !solved, primary = true) {
+                        val values = s.values.toMutableList()
+                        val notes = s.notes.toMutableList()
+                        var wrong = 0
+                        for ((c, n) in steps) {
+                            values[c] = n
+                            notes[c] = emptySet()
+                            if (solution[c] != n) wrong++ else for (p in peers(c)) notes[p] = notes[p] - n
+                        }
+                        history.push(s.copy(values = values, notes = notes, mistakes = s.mistakes + wrong))
+                        simSteps = emptyList()
                     }
                 }
                 SmallAction("힌트") { hint() }
@@ -275,12 +313,12 @@ private fun SudokuBoard(
     solution: List<Int>,
     selected: Int,
     selValue: Int,
-    sim: Pair<Int, Int>?,
+    steps: List<Pair<Int, Int>>,
     simConflicts: Set<Int>,
     onSelect: (Int) -> Unit,
 ) {
-    val simCell = sim?.first ?: -1
-    val simDigit = sim?.second ?: 0
+    val simValues = steps.toMap()
+    val simOrder = steps.mapIndexed { k, (c, _) -> c to k + 1 }.toMap()
     fun isPeer(a: Int, b: Int) = a != b && (a / 9 == b / 9 || a % 9 == b % 9 || (a / 27 == b / 27 && (a % 9) / 3 == (b % 9) / 3))
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         // Whole pixels per cell, so the nine cells line up exactly with the grid lines drawn on top.
@@ -314,13 +352,14 @@ private fun SudokuBoard(
                             selected = i == selected,
                             related = selected >= 0 && (i / 9 == selected / 9 || i % 9 == selected % 9 ||
                                 (i / 27 == selected / 27 && c / 3 == (selected % 9) / 3)),
-                            sameNumber = selValue != 0 && (s.values[i] == selValue || (i == simCell && simDigit == selValue)),
+                            sameNumber = selValue != 0 && (s.values[i] == selValue || simValues[i] == selValue),
                             highlightNote = selValue,
-                            simValue = if (i == simCell) simDigit else 0,
-                            simBad = i == simCell && simConflicts.isNotEmpty(),
+                            simValue = simValues[i] ?: 0,
+                            simStep = simOrder[i] ?: 0,
+                            simBad = i in simValues && i in simConflicts,
                             conflict = i in simConflicts,
-                            // notes of the simulated digit that the simulated placement would rule out
-                            struckNote = if (simCell >= 0 && isPeer(i, simCell)) simDigit else 0,
+                            // notes that the simulated digits would rule out
+                            struckNotes = steps.filter { (sc, _) -> isPeer(i, sc) }.map { it.second }.toSet(),
                             size = cell,
                             onClick = { onSelect(i) },
                         )
@@ -368,9 +407,10 @@ private fun SudokuCell(
     sameNumber: Boolean,
     highlightNote: Int,
     simValue: Int,
+    simStep: Int,
     simBad: Boolean,
     conflict: Boolean,
-    struckNote: Int,
+    struckNotes: Set<Int>,
     size: Dp,
     onClick: () -> Unit,
 ) {
@@ -397,6 +437,14 @@ private fun SudokuCell(
                 fontStyle = FontStyle.Italic,
                 color = ring,
             )
+            // order of this cell in the chain, small in the corner
+            Text(
+                "$simStep",
+                Modifier.align(Alignment.TopStart).padding(start = 3.dp, top = 1.dp),
+                fontSize = with(density) { (size * 0.2f).toSp() },
+                lineHeight = with(density) { (size * 0.22f).toSp() },
+                color = ring,
+            )
         } else if (value != 0) {
             Text(
                 "$value",
@@ -413,7 +461,7 @@ private fun SudokuCell(
                 for (r in 0 until 3) Row(Modifier.weight(1f)) {
                     for (c in 0 until 3) {
                         val n = r * 3 + c + 1
-                        val struck = n == struckNote
+                        val struck = n in struckNotes
                         val hl = !struck && n == highlightNote
                         Box(
                             Modifier
