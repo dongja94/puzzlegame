@@ -5,3 +5,5 @@ local.properties
 *.iml
 .kotlin/
 server/node_modules/
+server/data/
+.env

@@ -6,3 +6,14 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:8095:8080"
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:-https://game.begentgroup.com}
+      SSO_ISSUER: ${SSO_ISSUER:-https://sso.begentgroup.com}
+      SSO_CLIENT_ID: ${SSO_CLIENT_ID:-puzzlegame}
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      SSO_WEBHOOK_SECRET: ${SSO_WEBHOOK_SECRET:-}
+    volumes:
+      - puzzle-data:/data
+
+volumes:
+  puzzle-data:

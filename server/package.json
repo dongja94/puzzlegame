@@ -1,14 +1,14 @@
 {
   "name": "mini-puzzle-server",
   "version": "1.0.0",
-  "description": "Puzzle generator server for the Mini Puzzle Android app (sudoku, sokoban-style box pushing, solitaire deals)",
+  "description": "Puzzle server for Mini Puzzle: puzzle generators, web app, Begent SSO login and clear-record sync",
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node test/selftest.js"
+    "test": "node test/selftest.js && node --test \"test/*.test.*js\""
   },
   "engines": {
-    "node": ">=16"
+    "node": ">=22.5"
   },
   "license": "MIT"
 }

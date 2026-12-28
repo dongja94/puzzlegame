@@ -24,6 +24,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Person
+import android.net.Uri
+import com.minipuzzle.app.core.Account
+import com.minipuzzle.app.core.SsoLogin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -113,7 +118,10 @@ fun PuzzleApp() {
     val saves = remember { SavedGames(context) }
     val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
     var showSettings by remember { mutableStateOf(false) }
-    var statsVersion by remember { mutableIntStateOf(0) }
+    var showAccount by remember { mutableStateOf(false) }
+    var localStats by remember { mutableIntStateOf(0) }
+    // local clears and syncs (which replace the records with the account's totals) both refresh the record screens
+    val statsVersion = localStats * 100_000 + Account.recordsVersion
 
     fun push(s: Screen) = stack.add(s)
     fun pop() {
@@ -134,6 +142,7 @@ fun PuzzleApp() {
                 )
             },
             onSettings = { showSettings = true },
+            onAccount = { showAccount = true },
         )
         is Screen.ChooseLevel -> key(statsVersion) {
             LevelScreen(
@@ -151,12 +160,13 @@ fun PuzzleApp() {
             resume = screen.resume,
             onBack = {
                 pop()
-                statsVersion++ // the level screen re-reads the saved game
+                localStats++ // the level screen re-reads the saved game
             },
             onSettings = { showSettings = true },
             onWin = {
                 prefs.addWin("${screen.game.key}_${screen.level.key}")
-                statsVersion++
+                Account.syncInBackground(prefs)
+                localStats++
             },
         )
         Screen.RiverList -> key(statsVersion) {
@@ -168,7 +178,8 @@ fun PuzzleApp() {
             onSolved = { optimal ->
                 prefs.addWin("river_${screen.puzzleId}")
                 if (optimal) prefs.addWin("river_${screen.puzzleId}_best")
-                statsVersion++
+                Account.syncInBackground(prefs)
+                localStats++
             },
             onOpenOther = { id ->
                 pop()
@@ -184,7 +195,8 @@ fun PuzzleApp() {
                 onBack = ::pop,
                 onSolved = {
                     prefs.addWin("balance_${screen.stageId}")
-                    statsVersion++
+                    Account.syncInBackground(prefs)
+                    localStats++
                 },
                 onOpenOther = { id ->
                     pop()
@@ -195,10 +207,11 @@ fun PuzzleApp() {
     }
 
     if (showSettings) SettingsDialog(prefs) { showSettings = false }
+    if (showAccount) AccountDialog(prefs) { showAccount = false }
 }
 
 @Composable
-private fun HomeScreen(onOpen: (GameType) -> Unit, onSettings: () -> Unit) {
+private fun HomeScreen(onOpen: (GameType) -> Unit, onSettings: () -> Unit, onAccount: () -> Unit) {
     Column(Modifier.fillMaxSize().background(PuzzleColors.Paper)) {
         Row(
             Modifier
@@ -211,6 +224,13 @@ private fun HomeScreen(onOpen: (GameType) -> Unit, onSettings: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("미니 퍼즐", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
                 Text("카드 · 숫자 · 논리 퍼즐 모음", color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp)
+            }
+            IconButton(onClick = onAccount) {
+                Icon(
+                    if (Account.userName != null) Icons.Filled.AccountCircle else Icons.Filled.Person,
+                    contentDescription = "Begent 계정",
+                    tint = Color.White,
+                )
             }
             IconButton(onClick = onSettings) {
                 Icon(Icons.Filled.Settings, contentDescription = "서버 설정", tint = Color.White)
@@ -433,6 +453,44 @@ private fun ServerPuzzleScreen(
             }
         }
     }
+}
+
+/** Begent account: log in to keep clear records on the server and in sync with the web and other devices. */
+@Composable
+private fun AccountDialog(prefs: Prefs, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val name = Account.userName
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(if (name == null) "Begent 계정" else "$name 님") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (name == null) {
+                    Text("로그인하면 클리어 기록이 서버에 저장되고 웹·다른 기기와 동기화돼요.", fontSize = 14.sp, lineHeight = 20.sp)
+                    val pending = prefs.pendingWins().values.sum()
+                    if (pending > 0) Text("아직 올리지 않은 클리어 기록 ${pending}개는 로그인하면 계정에 더해져요.", fontSize = 12.sp, color = Color.Gray)
+                    TextButton(onClick = {
+                        SsoLogin.start(context)
+                        onClose()
+                    }) { Text("Begent 계정으로 로그인", fontWeight = FontWeight.Bold) }
+                } else {
+                    Text(
+                        if (Account.syncing) "동기화 중…" else Account.lastSync ?: "아직 동기화하지 않았어요",
+                        fontSize = 13.sp,
+                        color = Color.Gray,
+                    )
+                    TextButton(enabled = !Account.syncing, onClick = { scope.launch { Account.sync(prefs) } }) { Text("지금 동기화") }
+                    TextButton(onClick = { SsoLogin.openTab(context, Uri.parse(SsoLogin.ACCOUNT_URL)) }) { Text("Begent 계정 관리") }
+                    TextButton(onClick = {
+                        Account.logout(prefs)
+                        onClose()
+                    }) { Text("로그아웃", color = PuzzleColors.CardRed) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("닫기") } },
+    )
 }
 
 @Composable
