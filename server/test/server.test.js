@@ -49,6 +49,7 @@ test.before(async () => {
   process.env.DB_FILE = ':memory:';
   process.env.PUBLIC_URL = 'http://localhost:9';
   app = require('../index.js');
+  await app.ready;
   await new Promise((r) => app.server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${app.server.address().port}`;
 });

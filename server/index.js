@@ -31,11 +31,39 @@ const generators = {
   sokoban: (level, seed) => sokoban.generate(level, seed),
   ...GAMES,
 };
+// stage-list games (강 건너기, 천칭 저울): key -> stage list JSON
+const stageLists = {};
+
 
 // ---- small pre-generated pool so requests answer instantly ------------------
 const pool = {};
 const queue = [];
 for (const g of Object.keys(generators)) for (const l of LEVELS) pool[`${g}:${l}`] = [];
+
+/**
+ * The web app's puzzle generators are ES modules in web/games: `<key>-gen.js` exports generate(level, seed)
+ * (the same code the browser could run) and `<key>-stages.js` exports stageList(). Register them all so
+ * the server hands out those puzzles too.
+ */
+const ready = (async () => {
+  const dir = path.join(WEB_DIR, 'games');
+  let files = [];
+  try { files = fs.readdirSync(dir); } catch { return; }
+  for (const f of files.sort()) {
+    const m = /^([a-z]+)-(gen|stages)\.js$/.exec(f);
+    if (!m) continue;
+    try {
+      const mod = await import(require('url').pathToFileURL(path.join(dir, f)).href);
+      if (m[2] === 'gen' && typeof mod.generate === 'function' && !generators[m[1]]) {
+        generators[m[1]] = (level, seed) => mod.generate(level, seed);
+        pool[`${m[1]}:easy`] = []; pool[`${m[1]}:medium`] = []; pool[`${m[1]}:hard`] = [];
+      }
+      if (m[2] === 'stages' && typeof mod.stageList === 'function') stageLists[m[1]] = mod.stageList();
+    } catch (e) {
+      console.error(`loading ${f} failed:`, e);
+    }
+  }
+})();
 
 function create(game, level, seed) {
   const t = Date.now();
@@ -177,8 +205,14 @@ async function handle(req, res) {
   const p = url.pathname;
   const method = req.method;
 
+  if (p.startsWith('/api/stages/') && method === 'GET') {
+    const key = p.slice('/api/stages/'.length);
+    if (!Object.hasOwn(stageLists, key)) return sendPublic(res, 404, { error: `unknown stage game '${key}'`, games: Object.keys(stageLists) });
+    return sendPublic(res, 200, stageLists[key]);
+  }
+
   if (p === '/api/health') {
-    return sendPublic(res, 200, { ok: true, games: Object.keys(generators), levels: LEVELS });
+    return sendPublic(res, 200, { ok: true, games: Object.keys(generators), stages: Object.keys(stageLists), levels: LEVELS });
   }
 
   // puzzles (public, used by the app and the web)
@@ -306,12 +340,13 @@ const server = http.createServer((req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, '0.0.0.0', () => {
+  ready.then(() => server.listen(PORT, '0.0.0.0', () => {
     console.log(`Puzzle server listening on http://0.0.0.0:${PORT} (public ${PUBLIC_URL})`);
-    console.log('  GET /api/puzzle/{sudoku|sokoban|klondike|spider|freecell|pyramid|tripeaks}?level=easy|medium|hard[&seed=N]');
+    console.log(`  GET /api/puzzle/{${Object.keys(generators).join('|')}}?level=easy|medium|hard[&seed=N]`);
+    console.log(`  GET /api/stages/{${Object.keys(stageLists).join('|')}}`);
     scheduleRefill();
     pump();
-  });
+  }));
 }
 
-module.exports = { server, db };
+module.exports = { server, db, ready };

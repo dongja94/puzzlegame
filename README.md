@@ -38,7 +38,8 @@ API
 
 ```
 GET  /api/health
-GET  /api/puzzle/{sudoku|sokoban|klondike|spider|freecell|pyramid|tripeaks}?level=easy|medium|hard[&seed=N]
+GET  /api/puzzle/{sudoku|sokoban|klondike|spider|freecell|pyramid|tripeaks|parking|tangram|arrow|oneline|blocks|poly}?level=easy|medium|hard[&seed=N]
+GET  /api/stages/{river|balance}     문제 목록 게임의 목록
 GET  /auth/sso/start?return=/…      웹 로그인 시작 (Begent SSO) → /auth/sso/callback 에서 쿠키 세션 발급
 POST /api/auth/sso/exchange          앱 로그인: {code, code_verifier, redirect_uri} → {token, user}
 GET  /api/me                         {user} (로그인 안 했으면 {user:null})
@@ -49,7 +50,10 @@ POST /auth/sso/webhook               SSO 알림 (탈퇴 시 계정·기록 삭�
 
 ### 웹앱
 
-`server/web/` (빌드 도구 없음, ES 모듈). <https://game.begentgroup.com> 에서 서버가 문제를 주는 7개 게임(카드 5종, 스도쿠, 창고 정리)을 할 수 있습니다. 게임 모듈 규약은 `server/web/games/README.md`.
+`server/web/` (빌드 도구 없음, ES 모듈). <https://game.begentgroup.com> 에서 앱의 15개 게임을 모두 할 수 있습니다. 게임 모듈 규약은 `server/web/games/README.md`.
+
+- 주차장 탈출·칠교·화살표·한붓그리기·블록·조각 채우기는 생성기를 JS로 옮긴 `server/web/games/<게임>-gen.js` 를 서버가 시작할 때 읽어 `/api/puzzle/<게임>` 으로 내줍니다 (같은 seed → 같은 문제).
+- 강 건너기·천칭 저울은 `/api/stages/{river|balance}` 로 문제 목록을 내주고, 기록 키(`river_<id>`, `balance_<id>`)가 앱과 같아 동기화됩니다.
 
 ### 로그인과 클리어 기록 동기화
 

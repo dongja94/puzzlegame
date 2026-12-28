@@ -32,6 +32,28 @@ export const GAMES = [
   { key: 'sokoban', section: 'puzzle', title: '창고 정리', icon: '📦', summary: '상자를 밀어 목표 지점으로', color: '#8D6E63',
     rules: '방향키, 화면 밀기 또는 방향 버튼으로 일꾼을 움직여 모든 상자를 목표(●) 위로 옮기세요. 상자는 밀 수만 있고 당길 수 없어요.',
     levels: ['상자 2개 · 작은 방', '상자 3개 · 중간 방', '상자 4개 · 넓은 방'] },
+  { key: 'river', section: 'puzzle', kind: 'stages', title: '강 건너기', icon: '⛵', summary: '선교사·식인종 등 논리 퍼즐', color: '#00838F',
+    rules: '조건을 지키며 모두 강을 건너게 하세요. 인물을 눌러 배에 태우고 \'출발\'을 누르세요. 불가능한 함정 문제도 섞여 있어요.' },
+  { key: 'balance', section: 'puzzle', kind: 'stages', title: '천칭 저울', icon: '⚖️', summary: '저울로 가짜 금화를 찾아라', color: '#5E35B1',
+    rules: '정해진 횟수만 저울을 써서 무게가 다른 가짜 금화를 찾아내세요.' },
+  { key: 'parking', section: 'local', title: '주차장 탈출', icon: '🚗', summary: '차를 앞뒤로 빼서 주차장 비우기', color: '#455A64',
+    rules: '차를 앞이나 뒤로 밀면 막힐 때까지 달려요. 가는 길이 주차장 끝까지 비어 있으면 밖으로 빠져나가요. 차를 톡 누르면 앞쪽으로 출발해요. 모든 차를 빼내면 성공!',
+    levels: ['6×6 주차장 · 차 9대 안팎', '7×7 주차장 · 차 14대 안팎 · 트럭 등장', '8×8 주차장 · 차 20대 안팎 · 트럭 많음'] },
+  { key: 'tangram', section: 'local', title: '칠교 맞추기', icon: '🔷', summary: '일곱 조각으로 모양 채우기', color: '#00897B',
+    rules: '일곱 조각(큰 삼각형 2, 중간 삼각형 1, 작은 삼각형 2, 정사각형 1, 평행사변형 1)을 모두 써서 가운데 그림자를 빈틈없이 채우세요. 조각을 끌어서 옮기고, 조각을 누르면 45°씩 돌아가요. 평행사변형은 \'뒤집기\' 버튼으로 뒤집을 수 있어요. 꼭짓점 가까이에 놓으면 자석처럼 딱 붙어요.',
+    levels: ['기본 도형 · 조각 위치 안내선 표시', '도형과 간단한 그림 · 안내선 없음', '동물·사물 그림 · 안내선 없음'] },
+  { key: 'arrow', section: 'local', title: '화살표 탈출', icon: '➡️', summary: '화살표 방향으로 밀어 내보내기', color: '#F4511E',
+    rules: '화살표 줄을 머리가 가리키는 방향으로 밀면, 앞이 비어 있을 때 꼬리까지 따라 미끄러져 빠져나가요. 앞이 막혀 있으면 부딪혀 되돌아오고 실수가 하나 늘어요. 줄을 톡 누르면 그 줄과 나갈 길이 표시돼요. 모든 화살표를 내보내면 성공!',
+    levels: ['6×6 판 · 짧은 화살표 · 실수 제한 없음', '8×8 판 · 구불구불한 화살표 · 실수 5번까지', '10×10 판 · 긴 화살표가 빽빽 · 실수 3번까지'] },
+  { key: 'oneline', section: 'local', title: '한붓그리기', icon: '✍️', summary: '모든 칸을 한 번에 이어 그리기', color: '#7CB342',
+    rules: '시작 칸(동그라미)에서 손가락을 떼지 않고 옆 칸으로 이어 그려, 모든 칸을 한 번씩만 지나가세요. 지나온 칸으로 되돌아가면 길이 그만큼 지워지고, 손을 뗀 뒤에는 길의 끝이나 길 위의 칸에서 다시 이어 그릴 수 있어요.',
+    levels: ['5×5 판 · 20칸 이상', '7×7 판 · 40칸 이상', '9×9 판 · 65칸 이상'] },
+  { key: 'blocks', section: 'local', title: '블록 줄 지우기', icon: '🟨', summary: '블록을 놓아 가로·세로 줄 터뜨리기', color: '#5C6BC0',
+    rules: '아래에 나오는 블록 3개를 끌어다 8×8 판에 놓으세요. 가로나 세로 한 줄이 꽉 차면 터지면서 점수를 얻어요. 여러 줄을 한 번에 지우거나 연달아 지우면(콤보) 보너스! 블록은 돌릴 수 없고, 3개를 다 쓰면 새 블록이 나와요. 놓을 곳이 없으면 게임 끝 · 목표 점수를 넘기면 클리어예요.',
+    levels: ['목표 1,500점 · 작은 블록 위주 · 놓을 곳 있는 블록 보장 · 되돌리기', '목표 3,000점 · 보통 블록 구성', '목표 5,000점 · 큰 블록이 자주 나옴 · 시작부터 돌 6칸'] },
+  { key: 'poly', section: 'local', title: '조각 채우기', icon: '🧩', summary: '블록 조각을 돌려 판 채우기', color: '#D81B60',
+    rules: '아래 조각들을 끌어다 판 위에 놓으세요. 조각을 누르면 돌아가고, \'뒤집기\'로 뒤집을 수 있어요. 빈틈도 겹침도 없이 판을 꼭 맞게 채우면 성공! 사각형 판은 네모 칸 조각으로, 삼각형 판은 세모 칸 조각으로 채워요.',
+    levels: ['4×5 사각형 판 · 조각 4~5개', '5×6 사각형 판 또는 한 변 5 삼각형 판 · 조각 6~7개', '6×7·7×7 사각형 판 또는 한 변 7 삼각형 판 · 조각 9~11개'] },
 ];
 const gameByKey = Object.fromEntries(GAMES.map((g) => [g.key, g]));
 
@@ -123,11 +145,11 @@ function homeScreen() {
       el('div', { class: 'grid' }, ...GAMES.filter((g) => g.section === 'cards').map(tile)),
       el('div', { class: 'section-title' }, '퍼즐'),
       el('div', { class: 'grid' }, ...GAMES.filter((g) => g.section === 'puzzle').map(tile)),
+      el('div', { class: 'section-title' }, '탈출 · 조각 퍼즐'),
+      el('div', { class: 'grid' }, ...GAMES.filter((g) => g.section === 'local').map(tile)),
       el('p', { class: 'note' },
-        '강 건너기, 천칭 저울, 주차장 탈출 등 더 많은 퍼즐은 안드로이드 앱에서 할 수 있어요. ',
-        el('a', { href: 'https://store.begentgroup.com/#/app/app-40a580', target: '_blank', rel: 'noopener' }, '앱 받기'),
-        el('br'),
-        account.user() ? '로그인한 동안 클리어 기록이 앱과 동기화돼요.' : '로그인하면 클리어 기록이 앱과 동기화돼요.')),
+        account.user() ? '로그인한 동안 클리어 기록이 안드로이드 앱과 동기화돼요. ' : '로그인하면 클리어 기록이 안드로이드 앱과 동기화돼요. ',
+        el('a', { href: 'https://store.begentgroup.com/#/app/app-40a580', target: '_blank', rel: 'noopener' }, '앱 받기'))),
   );
 }
 
@@ -147,6 +169,88 @@ function levelScreen(g) {
         el('div', { class: 'info' }, el('b', {}, '이어서 하기'), el('small', {}, `${savedLevel.label} · ${agoText(saved.savedAt)} 저장`))) : null,
     ),
   );
+}
+
+// ---------------------------------------------------------------- stage-list games (강 건너기, 천칭 저울)
+const stageCache = {};
+async function fetchStages(game) {
+  if (!stageCache[game]) {
+    const r = await fetch(`/api/stages/${game}`);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    stageCache[game] = j;
+  }
+  return stageCache[game];
+}
+const allStages = (list) => list.groups.flatMap((gr) => gr.stages);
+
+async function stageListScreen(g) {
+  const main = el('main', { class: 'page level-page' }, el('div', { class: 'center-msg' }, el('div', { class: 'spinner' })));
+  render(topbar({ title: g.title, sub: '문제를 골라 풀어 보세요', onBack: () => go('#/'), right: [accountButton()] }), main);
+  let list;
+  try { list = await fetchStages(g.key); } catch (e) {
+    main.replaceChildren(el('div', { class: 'center-msg' }, `목록을 받아오지 못했어요.\n${e.message}`,
+      el('button', { class: 'btn primary', onclick: () => stageListScreen(g) }, '다시 시도')));
+    return;
+  }
+  const colors = ['var(--mint)', 'var(--gold)', 'var(--coral)', 'var(--navy)'];
+  main.replaceChildren(
+    el('div', { class: 'big-icon' }, g.icon),
+    el('p', { class: 'rules' }, list.rules || g.rules),
+    ...list.groups.map((gr, gi) => [
+      el('div', { class: 'section-title', style: 'margin-top:18px' }, gr.title),
+      ...gr.stages.map((st) => {
+        const cleared = records.wins(`${g.key}_${st.id}`) > 0;
+        const best = records.wins(`${g.key}_${st.id}_best`) > 0;
+        return el('button', { class: 'level-card', onclick: () => go(`#/stage/${g.key}/${st.id}`) },
+          el('div', { class: 'badge', style: `background:${cleared ? colors[gi % colors.length] : '#bbb'};font-size:20px` }, best ? '★' : cleared ? '✓' : '?'),
+          el('div', { class: 'info' }, el('b', {}, st.title), st.info ? el('small', {}, st.info) : null));
+      }),
+    ]).flat(),
+  );
+}
+
+async function stagePlayScreen(g, stageId) {
+  const sub = el('div', { class: 'sub' }, '');
+  const root = el('div', { class: 'game-root' });
+  render(el('header', { class: 'topbar' },
+    el('button', { class: 'icon', title: '목록', onclick: () => go(`#/game/${g.key}`) }, '←'),
+    el('div', { class: 'title' }, el('h1', {}, g.title), sub)), el('div', { class: 'game' }, root));
+  let list, mod;
+  try {
+    [list, mod] = await Promise.all([fetchStages(g.key), import(`./games/${g.key}.js`)]);
+  } catch (e) {
+    root.replaceChildren(el('div', { class: 'center-msg' }, `불러오지 못했어요.\n${e.message}`));
+    return;
+  }
+  const stages = allStages(list);
+  const idx = stages.findIndex((s) => s.id === stageId);
+  if (idx < 0) return go(`#/game/${g.key}`);
+  const stage = stages[idx];
+  sub.textContent = stage.title;
+  let won = false;
+  cleanup = mod.mount(root, {
+    stageId,
+    stage,
+    onWin: (message, opts = {}) => {
+      if (won) return;
+      won = true;
+      records.addWin(`${g.key}_${stageId}`);
+      if (opts.best) records.addWin(`${g.key}_${stageId}_best`);
+      const next = stages[idx + 1];
+      dialog({
+        title: opts.title || '🎉 성공!',
+        body: message || '문제를 풀었어요.',
+        buttons: [
+          { text: '목록', onclick: () => go(`#/game/${g.key}`) },
+          next ? { text: '다음 문제', primary: true, onclick: () => go(`#/stage/${g.key}/${next.id}`) } : { text: '확인', primary: true },
+        ],
+      });
+    },
+    onBack: () => go(`#/game/${g.key}`),
+    openStage: (id) => go(`#/stage/${g.key}/${id}`),
+    setSubtitle: (text) => { sub.textContent = text ? `${stage.title} · ${text}` : stage.title; },
+  }) || null;
 }
 
 async function fetchPuzzle(game, level) {
@@ -209,16 +313,18 @@ async function playScreen(g, levelKey) {
       level: level.key,
       saved: state,
       onSave: (s) => { if (!won) writeSave(g.key, level.key, puzzle, s); },
-      onWin: (message) => {
+      onWin: (message, opts = {}) => {
         if (won) return;
         won = true;
         clearSave(g.key);
         records.addWin(`${g.key}_${level.key}`);
         dialog({
-          title: '🎉 완성!',
+          title: opts.title || '🎉 완성!',
           body: message || '퍼즐을 풀었어요.',
           buttons: [
             { text: '나가기', onclick: () => go(`#/game/${g.key}`) },
+            // games that go on after the target (블록 줄 지우기) can keep playing; nothing more is saved
+            ...(opts.keepPlaying ? [{ text: '계속하기' }] : []),
             { text: '새 문제', primary: true, onclick: () => start(null) },
           ],
         });
@@ -235,7 +341,11 @@ async function playScreen(g, levelKey) {
 // ---------------------------------------------------------------- router
 function route() {
   const parts = (location.hash || '#/').slice(2).split('/').filter(Boolean);
-  if (parts[0] === 'game' && gameByKey[parts[1]]) return levelScreen(gameByKey[parts[1]]);
+  if (parts[0] === 'game' && gameByKey[parts[1]]) {
+    const g = gameByKey[parts[1]];
+    return g.kind === 'stages' ? stageListScreen(g) : levelScreen(g);
+  }
+  if (parts[0] === 'stage' && gameByKey[parts[1]]?.kind === 'stages') return stagePlayScreen(gameByKey[parts[1]], parts.slice(2).join('/'));
   if (parts[0] === 'play' && gameByKey[parts[1]]) return playScreen(gameByKey[parts[1]], parts[2]);
   if (parts.length) return go('#/');
   homeScreen();
