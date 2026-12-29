@@ -1,6 +1,6 @@
 'use strict';
 // Begent SSO client helpers (OIDC Authorization Code + PKCE), ported from the SSO integration guide §3.1.
-// No dependencies. Configuration comes from the environment (secrets live only in /opt/puzzlegame/.env).
+// No dependencies. Configuration comes from the environment (secrets live only in the server's .env, never in the repo).
 const crypto = require('node:crypto');
 
 const ISSUER = (process.env.SSO_ISSUER || 'https://sso.begentgroup.com').replace(/\/$/, '');

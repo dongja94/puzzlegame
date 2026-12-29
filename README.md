@@ -59,7 +59,7 @@ POST /auth/sso/webhook               SSO 알림 (탈퇴 시 계정·기록 삭�
 
 - Begent SSO(<https://sso.begentgroup.com>, client `puzzlegame`)로 로그인합니다. 웹은 서버가 OIDC 흐름을 처리해 쿠키 세션을, 앱은 Custom Tabs(`com.minipuzzle.app:/oauth/callback`) → `/api/auth/sso/exchange` 로 토큰을 받습니다.
 - 클리어 기록은 키별 횟수입니다: `sudoku_easy`, `klondike_hard` … (클리어 개수), `river_<퍼즐>`·`river_<퍼즐>_best`, `balance_<스테이지>` (깬 판). 기기에 먼저 저장하고, 아직 올리지 않은 횟수만 서버에 더한 뒤 계정 합계를 받아 옵니다. 그래서 로그인 전에 깬 기록도 첫 로그인 때 계정에 합쳐지고, 여러 기기에서 깬 횟수가 모두 더해집니다.
-- 서버 데이터: SQLite `/data/puzzle.db` (Docker 볼륨 `puzzlegame_puzzle-data`). SSO 비밀값은 서버의 `/opt/puzzlegame/.env` 에만 있습니다.
+- 서버 데이터: SQLite `/data/puzzle.db` (Docker 볼륨 `puzzlegame_puzzle-data`). SSO 비밀값은 저장소에 넣지 않고 서버의 `.env` 에만 둡니다.
 - 테스트: `cd server && npm test` (생성기 자체 검증 + 가짜 SSO 로 로그인·동기화·웹훅 전체 흐름 + 웹 게임 규칙)
 
 `seed`를 주면 같은 문제를 다시 받을 수 있습니다. 서버는 게임/난이도별로 몇 개씩 미리 만들어 두어 바로 응답합니다.
@@ -119,9 +119,16 @@ Android Studio에서 이 폴더를 열고 실행하거나, 명령줄에서:
 
 새 퍼즐은 `app/src/main/java/com/minipuzzle/app/river/RiverModel.kt`의 `RiverPuzzles.all`에 규칙 함수와 함께 추가하면 됩니다.
 
-## 서버 배포 (game.begentgroup.com)
+## 서버 배포
 
-- 호스트: `ssh guest` → `/opt/puzzlegame` (Docker 컨테이너 `puzzlegame`, `127.0.0.1:8095` → 컨테이너 8080)
-- nginx: `/etc/nginx/sites-available/game.begentgroup.com` (HTTP→HTTPS 리다이렉트, 443에서 8095로 프록시)
-- 인증서: Let's Encrypt (certbot webroot `/var/www/game.begentgroup.com`, 자동 갱신 certbot.timer)
-- 업데이트: `server/` 파일을 `/opt/puzzlegame`에 복사한 뒤 `docker compose up -d --build` (`.env` 는 덮어쓰지 않기)
+`server/` 폴더를 서버에 복사하고, 같은 폴더의 `.env` 에 SSO 값(`SSO_CLIENT_SECRET`, `SSO_WEBHOOK_SECRET` 등, [docker-compose.yml](server/docker-compose.yml) 참고)을 넣은 뒤 실행합니다.
+
+```sh
+docker compose up -d --build
+```
+
+컨테이너는 `127.0.0.1:8095` 에서 받으므로, 앞단의 리버스 프록시(nginx 등)에서 HTTPS로 연결합니다. 업데이트할 때 `.env` 는 덮어쓰지 않습니다.
+
+## 라이선스
+
+[MIT](LICENSE) © dongja94
